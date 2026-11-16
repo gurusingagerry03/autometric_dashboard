@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireOrgMemberById } from '@/lib/reports/access'
 import { parseCustomRange } from '@/lib/dashboard/range'
-import { exportContentPosts, type PlatformParam } from '@/lib/dashboard/content'
+import { exportContentPosts, NA, type PlatformParam } from '@/lib/dashboard/content'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -13,7 +13,8 @@ const PERIOD_DAYS: Record<string, number> = { '7 days': 7, '30 days': 30, '90 da
 // a formula (CSV injection) — captions are user-generated text.
 function csvCell(v: string | number): string {
   if (typeof v === 'number') return String(v)
-  const s = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v
+  // "-" persis = penanda metrik tidak tersedia (NA), bukan formula — biarkan apa adanya.
+  const s = v !== NA && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 

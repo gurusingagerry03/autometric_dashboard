@@ -476,6 +476,15 @@ export async function getContentOverviewData(
  */
 export interface ContentExport { window: Window; header: string[]; rows: (string | number)[][] }
 
+/** Penanda "metrik tidak tersedia" di ekspor; route CSV tidak memberi prefix ' padanya. */
+export const NA = '-'
+// Metrik yang tidak ada di API platform tsb (gold mengisinya 0/NULL) — SCRUM-962.
+const UNAVAILABLE_METRICS: Record<string, { impressions?: true; saves?: true; reposts?: true }> = {
+  facebook: { saves: true, reposts: true },
+  tiktok: { impressions: true, reposts: true },
+  instagram: { impressions: true },
+}
+
 export async function exportContentPosts(
   orgId: string, platform: PlatformParam, days: number, brandId: string | null,
   custom: CustomRange | null = null,
@@ -508,19 +517,26 @@ export async function exportContentPosts(
       ORDER BY p.post_date DESC`,
     [orgId, platform, win.cur.start, win.cur.end, brandId],
   )
-  const er = (v: number | null) => (v == null ? '' : round2(v))
+  // SCRUM-963: ER ditulis "3.45%" — Excel/Sheets membacanya sebagai angka
+  // berformat persen (0.0345), bukan teks; null (pembagi 0) jadi "-".
+  const er = (v: number | null) => (v == null ? NA : `${round2(v)}%`)
+  // SCRUM-962: metrik yang tidak disediakan API platformnya ditulis "-", bukan 0,
+  // supaya pembaca eksternal tidak mengira post itu benar-benar nol.
+  const na = (platform: string, metric: 'impressions' | 'saves' | 'reposts', v: number) =>
+    UNAVAILABLE_METRICS[platform]?.[metric] ? NA : Number(v)
   return {
     window: win.cur,
     header: [
       'Post Date', 'Brand', 'Platform', 'Format', 'Content Pillar', 'Caption', 'Link',
       'Reach', 'Views', 'Impressions', 'Likes', 'Comments', 'Shares', 'Saves', 'Reposts',
-      'Engagement', 'ER Reach (%)', 'ER Views (%)', 'ER Followers (%)', 'Tag',
+      'Engagement', 'ER Reach', 'ER Views', 'ER Followers', 'Tag',
     ],
     rows: rows.map(r => [
       r.post_date, r.brand, r.platform, postFormatLabel(r.format, r.post_type), r.content_pillar ?? '',
       (r.caption ?? '').replace(/\s+/g, ' ').trim(), r.link ?? '',
-      Number(r.reach), Number(r.views), Number(r.impressions), Number(r.likes), Number(r.comments),
-      Number(r.shares), Number(r.saves), Number(r.reposts), Number(r.engagement),
+      Number(r.reach), Number(r.views), na(r.platform, 'impressions', r.impressions),
+      Number(r.likes), Number(r.comments), Number(r.shares),
+      na(r.platform, 'saves', r.saves), na(r.platform, 'reposts', r.reposts), Number(r.engagement),
       er(r.er_reach), er(r.er_views), er(r.er_followers), r.boosted ? 'Boosted' : 'Organic',
     ]),
   }
