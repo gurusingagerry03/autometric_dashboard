@@ -553,7 +553,7 @@ export default function CreateBrandModal({ orgId, onClose, onCreated }: Props) {
                             @{connected.username}
                           </span>
                           <span className="text-[10px] font-bold text-emerald-600 bg-emerald-100 px-1.5 py-0.5 rounded-full">
-                            Connected
+                            {t('Connected')}
                           </span>
                           <button type="button" onClick={() => removeAccount(opt.platform)}
                             className="text-[#9ca3af] hover:text-red-400 transition-colors ml-0.5">
@@ -565,7 +565,7 @@ export default function CreateBrandModal({ orgId, onClose, onCreated }: Props) {
                       ) : opt.method === 'manual' ? (
                         <button type="button" onClick={() => setTiktokOpen(o => !o)} style={PJB}
                           className="flex items-center gap-0.5 text-[12.5px] font-semibold text-[#1B8A80] flex-shrink-0">
-                          Connect
+                          {t('Connect')}
                           <span className="material-symbols-outlined text-[15px]">
                             {tiktokOpen ? 'expand_less' : 'chevron_right'}
                           </span>
@@ -618,15 +618,15 @@ export default function CreateBrandModal({ orgId, onClose, onCreated }: Props) {
                 <span className="material-symbols-outlined text-[26px] text-[#6b7280]">upload_file</span>
                 <div className="flex-1 min-w-0">
                   <p style={PJB} className="text-[13px] font-semibold text-[#111827] leading-tight">
-                    Data manual (upload CSV)
+                    {t('Manual data (CSV upload)')}
                   </p>
                   <p className="text-[11px] text-[#9ca3af] mt-0.5 truncate">
-                    Tidak punya akses akun resmi? Daftarkan username-nya di sini.
+                    {t('No access to the official account? Register the username here.')}
                   </p>
                 </div>
                 <button type="button" onClick={() => setCsvOpen(o => !o)} style={PJB}
                   className="flex items-center gap-0.5 text-[12.5px] font-semibold text-[#1B8A80] flex-shrink-0">
-                  Tambah
+                  {t('Add')}
                   <span className="material-symbols-outlined text-[15px]">
                     {csvOpen ? 'expand_less' : 'chevron_right'}
                   </span>
@@ -742,7 +742,7 @@ export default function CreateBrandModal({ orgId, onClose, onCreated }: Props) {
                   </div>
                   <button type="button" onClick={addCompetitor} style={PJB}
                     className="h-9 px-3.5 bg-[#f3f4f6] hover:bg-[#e5e7eb] text-[13px] font-semibold text-[#374151] rounded-lg transition-colors flex-shrink-0 self-start">
-                    Add
+                    {t('Add')}
                   </button>
                 </div>
 
@@ -765,9 +765,9 @@ export default function CreateBrandModal({ orgId, onClose, onCreated }: Props) {
                       progress_activity
                     </span>
                     <p className="text-[12px] text-[#22615c] leading-relaxed">
-                      Memeriksa apakah akun-akun ini benar-benar ada… biasanya 10–60 detik.
+                      {t('Checking whether these accounts really exist… usually 10–60 seconds.')}
                       <span className="block text-[11px] text-[#5c8a84] mt-0.5">
-                        Brand-nya sudah tersimpan — ini langkah terakhir.
+                        {t('The brand is already saved — this is the last step.')}
                       </span>
                     </p>
                   </div>
@@ -806,7 +806,7 @@ export default function CreateBrandModal({ orgId, onClose, onCreated }: Props) {
             <>
               <button type="button" onClick={reset} disabled={oauthLoading} style={PJB}
                 className="h-8 px-3.5 text-[13px] font-medium text-[#6b7280] hover:text-[#111827] hover:bg-[#f9fafb] rounded-lg transition-colors disabled:opacity-40">
-                Ganti Akun
+                {t('Change Account')}
               </button>
               <button type="button" disabled={oauthLoading} style={PJB}
                 onClick={() => confirmAccount(CONNECT_OPTIONS.find(o => o.method === pending.method) ?? CONNECT_OPTIONS[0])}
@@ -822,7 +822,7 @@ export default function CreateBrandModal({ orgId, onClose, onCreated }: Props) {
             <>
               <button type="button" onClick={() => handleStep2(true)} disabled={loading} style={PJB}
                 className="h-8 px-3.5 text-[13px] font-medium text-[#6b7280] hover:text-[#111827] hover:bg-[#f9fafb] rounded-lg transition-colors disabled:opacity-40">
-                Skip
+                {t('Skip')}
               </button>
               <button type="button" onClick={() => handleStep2(false)} disabled={loading} style={PJB}
                 className="h-8 px-4 bg-[#1B8A80] hover:bg-[#177A70] disabled:opacity-40 text-white text-[13px] font-semibold rounded-lg transition-colors flex items-center gap-1.5">
@@ -835,12 +835,12 @@ export default function CreateBrandModal({ orgId, onClose, onCreated }: Props) {
             <>
               <button type="button" onClick={() => handleFinish(true)} disabled={loading} style={PJB}
                 className="h-8 px-3.5 text-[13px] font-medium text-[#6b7280] hover:text-[#111827] hover:bg-[#f9fafb] rounded-lg transition-colors disabled:opacity-40">
-                Skip
+                {t('Skip')}
               </button>
               <button type="button" onClick={() => handleFinish(false)} disabled={loading} style={PJB}
                 className="h-8 px-4 bg-[#1B8A80] hover:bg-[#177A70] disabled:opacity-40 text-white text-[13px] font-semibold rounded-lg transition-colors flex items-center gap-1.5">
-                {verifying ? 'Memeriksa…'
-                  : loading ? 'Saving…'
+                {verifying ? t('Checking…')
+                  : loading ? t('Saving…')
                   : <><span>{t('Finish')}</span><span className="material-symbols-outlined text-[14px]">check</span></>}
               </button>
             </>

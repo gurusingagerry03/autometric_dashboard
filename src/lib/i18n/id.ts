@@ -1252,4 +1252,8 @@ export const ID: Record<string, string> = {
   'Posts per row': 'Post per baris',
   'Add a note…': 'Tambah catatan…',
   'No YTD data for this channel yet. Set the YTD period on the brand’s KPI tab.': 'Belum ada data YTD untuk channel ini. Atur periode YTD di tab KPI brand.',
+  'Checking whether these accounts really exist… usually 10–60 seconds.':
+    'Memeriksa apakah akun-akun ini benar-benar ada… biasanya 10–60 detik.',
+  'The brand is already saved — this is the last step.': 'Brand-nya sudah tersimpan — ini langkah terakhir.',
+  'Skip': 'Lewati',
 }
