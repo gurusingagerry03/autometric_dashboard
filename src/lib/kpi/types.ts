@@ -85,8 +85,18 @@ export const kpiAccumulates = (m: KpiMetric): boolean => kpiMetricUnit(m) === 'c
  *   angkanya terlihat seperti hasil pengukuran, padahal tidak ada yang diukur.
  *
  *   Yang dibuang: `impressions` di Instagram & TikTok (selalu 0), `saves` di
- *   Facebook & TikTok (selalu 0), `reach` di TikTok (35 dari 439 baris),
- *   `views`/`video_views` di Facebook (42 dari 343 baris).
+ *   Facebook & TikTok (selalu 0), `views`/`video_views` di Facebook (42 dari
+ *   343 baris), `reach`/`avg_reach` di TikTok.
+ *
+ *   ER Reach TikTok DIBUKA (per 2026-12-09, permintaan klien). Dulu ikut
+ *   dibuang karena reach TikTok baru terisi di 35 dari 439 baris; sekarang
+ *   2.202 dari 4.583 baris `l2_gold.post_metric` punya reach > 0 (avg ER Reach
+ *   5,34%), jadi angkanya sudah terukur, bukan nol. `reach` dan `avg_reach`
+ *   TikTok tetap TIDAK ditawarkan: keduanya metrik volume yang dijumlahkan ke
+ *   seluruh post, jadi separuh post tanpa reach membuat totalnya terbaca lebih
+ *   kecil dari kenyataan. ER Reach adalah rasio yang procedure-nya sudah
+ *   memfilter `WHERE p.reach > 0` (migration 057), jadi post tanpa reach tidak
+ *   menyeret hasilnya ke bawah.
  */
 const ALLOWED: Record<KpiPlatform, readonly KpiMetric[]> = {
   instagram: ['followers_growth', 'total_followers', 'er_reach', 'avg_er_reach', 'er_views', 'avg_er_views',
@@ -97,8 +107,8 @@ const ALLOWED: Record<KpiPlatform, readonly KpiMetric[]> = {
               'engagement', 'avg_engagement', 'reach', 'avg_reach', 'impressions',
               'likes', 'avg_likes', 'comments', 'avg_comments', 'shares', 'avg_shares',
               'post_count', 'new_followers', 'profile_visits', 'profile_reach', 'link_clicks'],
-  // TikTok: reach jarang terisi → tanpa ER Reach / Avg Reach; link clicks selalu 0.
-  tiktok:    ['followers_growth', 'total_followers', 'er_views', 'avg_er_views',
+  // TikTok: reach sebagian terisi → ER Reach boleh, Avg Reach tidak; link clicks selalu 0.
+  tiktok:    ['followers_growth', 'total_followers', 'er_reach', 'avg_er_reach', 'er_views', 'avg_er_views',
               'engagement', 'avg_engagement', 'views', 'avg_views', 'video_views',
               'likes', 'avg_likes', 'comments', 'avg_comments', 'shares', 'avg_shares',
               'post_count', 'new_followers', 'profile_visits', 'profile_reach'],
