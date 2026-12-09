@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import {
-  BAR_CATEGORIES, ChartConfig, DATE_FORMAT_OPTIONS, LINE_DIMENSIONS, type DateFormat, LINE_METRICS, MAX_LINE_METRICS,
+  BAR_CATEGORIES, ChartConfig, DATE_FORMAT_OPTIONS, DATE_TICKS_OPTIONS, LINE_DIMENSIONS, type DateFormat,
+  type DateTicks, LINE_METRICS, MAX_LINE_METRICS,
   WORDCLOUD_SENTIMENTS, VALUE_LABEL_OPTIONS, type BarOrientation, type ChartCategory, type LineDimension,
   type ValueLabels,
 } from '@/lib/reports/data/chartData'
@@ -19,41 +20,21 @@ const PJ = { fontFamily: "'Plus Jakarta Sans', sans-serif" } as const
  *   Bar   → orientation → category → metrics
  *   Cloud → sentiment
  */
-// Value labels on every line/bar chart (deck slide 15): none, "1,234" or "1.2K".
-function ValueLabelPicker({ value, onChange }: { value: ValueLabels; onChange: (v: ValueLabels) => void }) {
+/**
+ * Satu baris kartu radio berlabel + contoh. Dipakai tiga setelan chart yang
+ * bentuknya identik (Data labels, Date format, Date interval) — dulu markupnya
+ * disalin per setelan, jadi menambah setelan keempat berarti menyalinnya lagi.
+ */
+function OptionCards<T extends string>(
+  { title, options, value, onChange }:
+  { title: string; options: readonly { id: T; label: string; sample: string }[]; value: T; onChange: (v: T) => void },
+) {
   const t = useT()
   return (
     <div>
-      <span style={PJ} className="block text-[11px] font-bold uppercase tracking-wider text-[#94a3b8] mb-2">{t('Data labels')}</span>
+      <span style={PJ} className="block text-[11px] font-bold uppercase tracking-wider text-[#94a3b8] mb-2">{t(title)}</span>
       <div className="grid grid-cols-3 gap-2">
-        {VALUE_LABEL_OPTIONS.map(o => {
-          const on = value === o.id
-          return (
-            <button key={o.id} onClick={() => onChange(o.id)} style={PJ}
-              className={`p-2.5 rounded-lg border flex items-center gap-2 text-left transition-all ${on ? 'border-[#2C3079] bg-[#F1F2FB] text-[#2C3079] ring-1 ring-[#2C3079]' : 'border-[#e5e7eb] hover:bg-[#f9fafb] text-[#475569]'}`}>
-              <span className={`w-4 h-4 rounded-full border flex items-center justify-center flex-shrink-0 ${on ? 'border-[#2C3079]' : 'border-[#cbd5e1]'}`}>
-                {on && <span className="w-2 h-2 rounded-full bg-[#2C3079]" />}
-              </span>
-              <span className="min-w-0">
-                <span className="block text-[12px] font-semibold">{t(o.label)}</span>
-                <span className="block text-[10.5px] text-[#94a3b8] font-mono">{o.sample}</span>
-              </span>
-            </button>
-          )
-        })}
-      </div>
-    </div>
-  )
-}
-
-// Format tanggal sumbu-X chart harian (Post-UAT brief, Daily Chart).
-function DateFormatPicker({ value, onChange }: { value: DateFormat; onChange: (v: DateFormat) => void }) {
-  const t = useT()
-  return (
-    <div>
-      <span style={PJ} className="block text-[11px] font-bold uppercase tracking-wider text-[#94a3b8] mb-2">{t('Date format')}</span>
-      <div className="grid grid-cols-3 gap-2">
-        {DATE_FORMAT_OPTIONS.map(o => {
+        {options.map(o => {
           const on = value === o.id
           return (
             <button key={o.id} onClick={() => onChange(o.id)} style={PJ}
@@ -109,6 +90,7 @@ export default function ChartSelectionModal({
   const [competitorIds, setCompetitorIds] = useState<string[]>([])
   const [valueLabels, setValueLabels] = useState<ValueLabels>(initialValueLabels)
   const [dateFormat, setDateFormat] = useState<DateFormat>('day')
+  const [dateTicks, setDateTicks] = useState<DateTicks>('default')
   // Pilar yang ditampilkan (Content Pillars). Kosong = semua pilar.
   const [pillars, setPillars] = useState<string[]>([])
   // Org custom metrics — selectable as line series (created/managed via CustomMetricModal).
@@ -120,6 +102,7 @@ export default function ChartSelectionModal({
     loadCustom()
     setValueLabels(initialValueLabels)
     setDateFormat(initialConfig?.dateFormat ?? 'day')
+    setDateTicks(initialConfig?.dateTicks ?? 'default')
     setPillars(initialConfig?.barPillars ?? [])
     // Edit (Post-UAT least priority): chart yang sudah dipasang dibuka langsung di
     // langkah terakhirnya dengan pilihan lamanya, jadi metrik yang terlewat cukup
@@ -139,9 +122,6 @@ export default function ChartSelectionModal({
 
   if (!open) return null
 
-  // Edit chart yang sudah terpasang: jenis chart (langkah 1) dikunci — Back
-  // berhenti di langkah 2, tidak kembali ke pilihan jenis (feedback UAT 2026-11-09).
-  const editing = !!initialConfig
   const allCompIds = availableCompetitors.map(c => c.id)
   const reset = () => {
     setStep(1); setCategory(null); setDimension(null); setLineMetrics([])
@@ -188,6 +168,7 @@ export default function ChartSelectionModal({
     if (category === 'line') onSelect({
       chartType: 'line', dimension: dimension ?? 'daymonth', metrics: lineMetrics, valueLabels,
       ...((dimension ?? 'daymonth') === 'daymonth' && dateFormat !== 'day' ? { dateFormat } : {}),
+      ...((dimension ?? 'daymonth') === 'daymonth' && dateTicks !== 'default' ? { dateTicks } : {}),
     })
     else if (category === 'bar') onSelect({
       chartType: 'bar', barOrientation: orientation, barCategory: barCategory ?? undefined, barMetrics, valueLabels,
@@ -219,7 +200,15 @@ export default function ChartSelectionModal({
         {/* Header */}
         <div className="flex justify-between items-center mb-5">
           <div className="flex items-center gap-3">
-            {step > (editing ? 2 : 1) && !monthlyOnly && (
+            {/* Back mundur sampai langkah 1 (pilihan jenis chart), termasuk saat
+                mengedit chart yang sudah terpasang. Sempat dikunci berhenti di
+                langkah 2 (feedback UAT 2026-11-09: mengganti satu metrik tidak
+                boleh berarti menyusun ulang dari nol), tapi itu membuat chart yang
+                terlanjur dibuat sebagai line TIDAK BISA diubah jadi bar — harus
+                dihapus lalu dibuat ulang. Kunci dicabut 2026-12-09 atas permintaan
+                klien; keluhan lama tetap terjawab karena modal tetap MEMBUKA di
+                langkah terakhir, jadi langkah 1 kini pilihan, bukan tempat mendarat. */}
+            {step > 1 && !monthlyOnly && (
               <button onClick={back} className="p-1.5 rounded-lg hover:bg-[#f1f5f9] transition-colors">
                 <span className="material-symbols-outlined text-[18px] text-[#94a3b8]">arrow_back</span>
               </button>
@@ -395,8 +384,15 @@ export default function ChartSelectionModal({
                 <span className="material-symbols-outlined text-[16px]">add</span>Create a custom metric
               </button>
             )}
-            {(dimension ?? 'daymonth') === 'daymonth' && <DateFormatPicker value={dateFormat} onChange={setDateFormat} />}
-            <ValueLabelPicker value={valueLabels} onChange={setValueLabels} />
+            {(dimension ?? 'daymonth') === 'daymonth' && (
+              <>
+                <OptionCards title="Date format" options={DATE_FORMAT_OPTIONS} value={dateFormat} onChange={setDateFormat} />
+                {/* Kerapatan label dipilih SETELAH formatnya: formatnya menentukan
+                    tulisan tiap label, interval menentukan berapa yang muncul. */}
+                <OptionCards title="Date interval" options={DATE_TICKS_OPTIONS} value={dateTicks} onChange={setDateTicks} />
+              </>
+            )}
+            <OptionCards title="Data labels" options={VALUE_LABEL_OPTIONS} value={valueLabels} onChange={setValueLabels} />
             <button onClick={confirm} disabled={lineMetrics.length === 0} style={PJ}
               className={`w-full py-3 rounded-xl font-bold text-[13px] transition-all ${lineMetrics.length > 0 ? 'bg-[#2C3079] text-white hover:bg-[#20224F]' : 'bg-[#f1f3f5] text-[#b6bcc4] cursor-not-allowed'}`}>
               Apply ({lineMetrics.length} selected)
@@ -533,7 +529,7 @@ export default function ChartSelectionModal({
                 </div>
               </div>
             )}
-            <ValueLabelPicker value={valueLabels} onChange={setValueLabels} />
+            <OptionCards title="Data labels" options={VALUE_LABEL_OPTIONS} value={valueLabels} onChange={setValueLabels} />
             <button onClick={confirm} disabled={barMetrics.length === 0} style={PJ}
               className={`w-full py-3 rounded-xl font-bold text-[13px] transition-all ${barMetrics.length > 0 ? 'bg-[#2C3079] text-white hover:bg-[#20224F]' : 'bg-[#f1f3f5] text-[#b6bcc4] cursor-not-allowed'}`}>
               Apply ({barMetrics.length} selected)

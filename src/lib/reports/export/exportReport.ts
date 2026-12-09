@@ -6,7 +6,7 @@
 import { fmtPct } from '@/lib/reports/data/format'
 import { CoverColors, noHash, tint } from '../cover/colors'
 import { CoverConfig, SLIDE_IN, addCoverSlide, addContainImage, addCoverImage, svgToPng } from './exportCover'
-import { ChartConfig, resolveBarData, resolveLineData, chartSummary, groupBarSeries, SENTIMENT_PALETTES, pptxValueFormat, type ValueLabels } from '../data/chartData'
+import { ChartConfig, resolveBarData, resolveLineData, chartSummary, groupBarSeries, SENTIMENT_PALETTES, pptxValueFormat, dateTickIndexes, stacksDateLabel, type ValueLabels } from '../data/chartData'
 import { TableColumn, TableConfig, TABLE_TYPES, SectionMetrics, SentimentTable, CompetitorSection, PlatformMetrics, ReportTableMetrics, buildTable, columnsForChannel, sentimentTableFor, customColumnsFrom } from '../data/tableTypes'
 import { cloudWordsFrom, type ReportChartMetrics, type CloudWordData } from '../data/chartTypes'
 import {
@@ -184,16 +184,47 @@ async function chartCard(
   // Label harian (30-an titik) dijarangkan sama seperti sampleLabels di pratinjau
   // (~7 label) dan tetap mendatar — label "05 Sep" yang panjang membuat PowerPoint
   // memiringkan atau menumpuk semuanya.
-  const lineCat = labels.length > 8
-    ? { ...catAxis, catAxisLabelFrequency: String(Math.ceil(labels.length / 7)), catAxisLabelRotate: 0 }
-    : catAxis
+  //
+  // Pilihan "Date interval" mengubah kerapatan ini:
+  //   daily  → tiap kategori dapat label (frequency 1) + huruf dikecilkan, meniru
+  //            xLabelFontSize di pratinjau. Tanpa itu PowerPoint membuang sebagian
+  //            labelnya sendiri dan hasilnya justru bukan "semua tanggal".
+  //   weekly → polanya (1, kelipatan 7, lalu tanggal terakhir) BUKAN interval tetap,
+  //            jadi catAxisLabelFrequency tidak bisa menyatakannya — frequency 7
+  //            akan memberi 1 8 15 22 29. Yang dikosongkan tulisan kategorinya,
+  //            persis seperti pratinjau, lalu frequency 1 menampilkan sisanya.
+  //
+  // Format Day-Month/Month-Day ditumpuk dua baris seperti di pratinjau — baris
+  // baru di dalam teks kategori, yang ditulis apa adanya ke <c:v> (pptxgenjs
+  // hanya meng-escape & < > " ', bukan baris baru) dan dibaca PowerPoint sebagai
+  // ganti baris pada label sumbu.
+  const dateTicks = (config.dimension ?? 'daymonth') === 'daymonth' ? config.dateTicks : undefined
+  const stackDates = (config.dimension ?? 'daymonth') === 'daymonth' && stacksDateLabel(config.dateFormat)
+  const keep = dateTickIndexes(labels.length, dateTicks)
+  const catLabels = labels.map((l, i) => {
+    if (dateTicks === 'weekly' && !keep.has(i)) return ''
+    if (!stackDates) return l
+    const sp = l.indexOf(' ')
+    return sp < 0 ? l : l.slice(0, sp) + '\n' + l.slice(sp + 1)
+  })
+  const dailyFont = stackDates
+    ? FS(labels.length > 20 ? 0.8 : 1.0)
+    : FS(labels.length > 20 ? 0.62 : labels.length > 12 ? 0.8 : 1.0)
+  const lineCat =
+    dateTicks === 'daily'
+      ? { ...catAxis, catAxisLabelFontSize: dailyFont, catAxisLabelFrequency: '1', catAxisLabelRotate: 0 }
+      : dateTicks === 'weekly'
+        ? { ...catAxis, catAxisLabelFrequency: '1', catAxisLabelRotate: 0 }
+        : labels.length > 8
+          ? { ...catAxis, catAxisLabelFrequency: String(Math.ceil(labels.length / 7)), catAxisLabelRotate: 0 }
+          : catAxis
 
   if (series.length === 2 && !sentiment) {
     const [a, b] = series
     slide.addChart(
       [
-        { type: 'line', data: [{ name: a.name, labels, values: a.data }], options: { chartColors: [noHash(a.color)], ...lineStyle, ...dataLabelOpts(a.pct, config.valueLabels, 't') } },
-        { type: 'line', data: [{ name: b.name, labels, values: b.data }], options: { chartColors: [noHash(b.color)], ...lineStyle, ...dataLabelOpts(b.pct, config.valueLabels, 't'), secondaryValAxis: true, secondaryCatAxis: true } },
+        { type: 'line', data: [{ name: a.name, labels: catLabels, values: a.data }], options: { chartColors: [noHash(a.color)], ...lineStyle, ...dataLabelOpts(a.pct, config.valueLabels, 't') } },
+        { type: 'line', data: [{ name: b.name, labels: catLabels, values: b.data }], options: { chartColors: [noHash(b.color)], ...lineStyle, ...dataLabelOpts(b.pct, config.valueLabels, 't'), secondaryValAxis: true, secondaryCatAxis: true } },
       ],
       {
         ...box, ...legend,
@@ -212,7 +243,7 @@ async function chartCard(
 
   // Single metric (or sentiments' 3 shared-scale series).
   const scale = series[0]?.scale ?? { min: 0, max: 100 }
-  slide.addChart('line', series.map(s => ({ name: s.name, labels, values: s.data })), {
+  slide.addChart('line', series.map(s => ({ name: s.name, labels: catLabels, values: s.data })), {
     ...box, ...legend, ...lineCat, ...lineStyle, chartColors: series.map(s => noHash(s.color)),
     valAxisMinVal: scale.min, valAxisMaxVal: scale.max,
     valGridLine: { style: 'solid', size: 1, color: 'F1F3F5' }, catGridLine: { style: 'none' },
@@ -934,9 +965,12 @@ async function addShowcaseSlide(pptx: any, slide: ContentSlide, chrome: SlideChr
       const url = (p.imageKey && resolved[p.imageKey]) || p.image
       const link = p.link ? { url: p.link, tooltip: p.link } : undefined
       const data = url ? await toDataUrl(url) : null
-      const linked = data ? await addCoverImage(s, data, sx, sy, imgW, imgH, link) : false
-      if (!data) s.addShape('rect', { x: sx, y: sy, w: imgW, h: imgH, fill: { color: 'E2E8F0' }, line: { type: 'none' } })
-      if (link && !linked) s.addShape('rect', { x: sx, y: sy, w: imgW, h: imgH, fill: { color: 'FFFFFF', transparency: 100 }, line: { type: 'none' }, hyperlink: link })
+      // addContainImage, bukan addCoverImage: slot-nya 4:5 sementara post bisa 1:1
+      // atau 9:16, dan cover (cropToAspect) memotongnya — sama seperti pratinjau
+      // yang sekarang object-contain. Latar abu muda mengisi sisa kotaknya.
+      s.addShape('rect', { x: sx, y: sy, w: imgW, h: imgH, fill: { color: data ? 'F1F5F9' : 'E2E8F0' }, line: { type: 'none' } })
+      if (data) await addContainImage(s, data, sx, sy, imgW, imgH, 'center')
+      if (link) s.addShape('rect', { x: sx, y: sy, w: imgW, h: imgH, fill: { color: 'FFFFFF', transparency: 100 }, line: { type: 'none' }, hyperlink: link })
       const bx = sx + imgW + W(G.boxGap), bw = W(geom.boxW)
       s.addShape('roundRect', { x: bx, y: sy, w: bw, h: imgH, rectRadius: 0.03, fill: { color: 'FFFFFF' }, line: { color: 'EEF0F2', width: 0.5 } })
       // Dua baris per metrik — label abu-abu, lalu angkanya (sama dengan pratinjau).

@@ -6,7 +6,8 @@ import type { CSSProperties } from 'react'
 import { CoverColors } from '@/lib/reports/cover/colors'
 import {
   ChartConfig, Series, LineSeries, BarSeries, resolveBarData, resolveLineData, chartIcon, chartSummary,
-  groupBarSeries, SENTIMENT_PALETTES, fmtChartValue, type ValueLabels,
+  groupBarSeries, SENTIMENT_PALETTES, fmtChartValue, dateTickIndexes, stacksDateLabel,
+  type ValueLabels, type DateTicks,
 } from '@/lib/reports/data/chartData'
 import { AxisScale, compactNum, cloudWordsFrom, CloudWordData } from '@/lib/reports/data/chartTypes'
 import { computeWordCloud, WC_W, WC_H, WC_FONT, type PlacedWord } from '@/lib/reports/data/wordcloudLayout'
@@ -42,11 +43,27 @@ const VALUE_LABEL_STYLE: CSSProperties = {
   whiteSpace: 'nowrap', pointerEvents: 'none', ...PJ,
 }
 
-// Show ~8 x-labels max; blank the rest so a 30-day month doesn't crowd the axis.
-function sampleLabels(labels: string[]): string[] {
-  if (labels.length <= 8) return labels
-  const step = Math.ceil(labels.length / 7)
-  return labels.map((l, i) => (i % step === 0 || i === labels.length - 1 ? l : ''))
+// Label mana yang muncul di sumbu-X; sisanya dikosongkan supaya sebulan penuh
+// tidak menyesaki sumbu. `ticks` hanya berlaku untuk chart harian — kategori bar
+// seperti nama pillar selalu memakai penjarangan 'default' karena tulisannya
+// panjang, bukan angka tanggal.
+function sampleLabels(labels: string[], ticks?: DateTicks): string[] {
+  if (labels.length <= 8 && (!ticks || ticks === 'default')) return labels
+  const keep = dateTickIndexes(labels.length, ticks)
+  return labels.map((l, i) => (keep.has(i) ? l : ''))
+}
+
+// Ukuran label sumbu-X. 31 label tidak muat pada 1.0cqw — tiap slot hanya ~3%
+// lebar chart — jadi mode 'daily' mengecilkan hurufnya sampai dua digit masih
+// muat. 'weekly' hanya ~6 label, jadi tetap ukuran penuh.
+//
+// Label yang ditumpuk dua baris ("01" di atas "Nov") sudah hemat tempat sendiri,
+// jadi tidak perlu diperkecil sampai 0.62cqw — berhenti di 0.8cqw supaya tetap
+// terbaca.
+const xLabelFontSize = (count: number, ticks?: DateTicks, stacked = false): string => {
+  if (ticks !== 'daily') return '1.0cqw'
+  if (stacked) return count > 20 ? '0.8cqw' : '1.0cqw'
+  return count > 20 ? '0.62cqw' : count > 12 ? '0.8cqw' : '1.0cqw'
 }
 
 // Vertical axis ticks (real values, colored to match the series they scale).
@@ -72,7 +89,7 @@ function AxisTicks({ axis, side }: { axis: Axis; side: 'left' | 'right' }) {
  * For HORIZONTAL bars the axes swap: category labels move to the left (Y) and the
  * value ticks run along the bottom (X), with vertical gridlines.
  */
-function ChartFrame({ labels, left, right, horizontal, children }: { labels: string[]; left: Axis; right?: Axis; horizontal?: boolean; children: React.ReactNode }) {
+function ChartFrame({ labels, left, right, horizontal, dateTicks, stackDates = false, children }: { labels: string[]; left: Axis; right?: Axis; horizontal?: boolean; dateTicks?: DateTicks; stackDates?: boolean; children: React.ReactNode }) {
   const ticks = left.scale.ticks
   if (horizontal) {
     const valTicks = [...ticks].reverse() // min→max, left→right along the bottom value axis
@@ -105,7 +122,24 @@ function ChartFrame({ labels, left, right, horizontal, children }: { labels: str
       </div>
     )
   }
-  const shown = sampleLabels(labels)
+  const shown = sampleLabels(labels, dateTicks)
+  const xFont = xLabelFontSize(labels.length, dateTicks, stackDates)
+
+  // "01 Nov" ditumpuk jadi dua baris (tanggal di atas, bulan di bawah): sebulan
+  // penuh tidak muat kalau ditulis mendatar, dan memperkecil hurufnya sampai muat
+  // membuatnya tidak terbaca. Hanya untuk label tanggal — kategori bar seperti
+  // "Tiong Bahru Bakery" juga mengandung spasi tapi bukan untuk ditumpuk.
+  const renderLabel = (l: string) => {
+    if (!stackDates || !l) return l
+    const sp = l.indexOf(' ')
+    if (sp < 0) return l
+    return (
+      <span className="flex flex-col items-center" style={{ lineHeight: 1.15 }}>
+        <span>{l.slice(0, sp)}</span>
+        <span>{l.slice(sp + 1)}</span>
+      </span>
+    )
+  }
   return (
     <div className="w-full h-full flex flex-col">
       <div className="flex-1 min-h-0 flex">
@@ -129,8 +163,8 @@ function ChartFrame({ labels, left, right, horizontal, children }: { labels: str
             // Hanya saat label dijarangkan (>8); kategori bar yang rapat tetap
             // dipotong supaya nama pillar panjang tidak saling menimpa.
             labels.length > 8
-              ? <span key={i} className="flex justify-center" style={{ flex: '1 1 0', minWidth: 0, whiteSpace: 'nowrap', overflow: 'visible', fontSize: '1.0cqw', fontWeight: 600, color: '#94a3b8', ...PJ }}>{l}</span>
-              : <span key={i} className="truncate" style={{ flex: 1, textAlign: 'center', fontSize: '1.0cqw', fontWeight: 600, color: '#94a3b8', ...PJ }}>{l}</span>
+              ? <span key={i} className="flex justify-center" style={{ flex: '1 1 0', minWidth: 0, whiteSpace: 'nowrap', overflow: 'visible', fontSize: xFont, fontWeight: 600, color: '#94a3b8', ...PJ }}>{renderLabel(l)}</span>
+              : <span key={i} className="truncate" style={{ flex: 1, textAlign: 'center', fontSize: xFont, fontWeight: 600, color: '#94a3b8', ...PJ }}>{renderLabel(l)}</span>
           ))}
         </div>
         {right && <div style={{ width: Y_AXIS_W, flexShrink: 0 }} />}
@@ -398,6 +432,8 @@ function RenderChart({ config, colors, channel }: { config: ChartConfig; colors:
           labels={labels}
           left={{ scale: left.scale, color: left.color, pct: left.pct }}
           right={right ? { scale: right.scale, color: right.color, pct: right.pct } : undefined}
+          dateTicks={(config.dimension ?? 'daymonth') === 'daymonth' ? config.dateTicks : undefined}
+          stackDates={(config.dimension ?? 'daymonth') === 'daymonth' && stacksDateLabel(config.dateFormat)}
         >
           <MultiLine series={series} labels={labels} valueLabels={config.valueLabels} />
         </ChartFrame>

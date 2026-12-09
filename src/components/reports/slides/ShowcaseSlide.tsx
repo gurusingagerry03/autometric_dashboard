@@ -121,9 +121,13 @@ export default function ShowcaseSlide({
               <div className="flex-1 min-w-0 flex items-stretch justify-end" style={{ gap: `${G.slotGap}cqw`, padding: `${G.rowPad}cqh ${G.trackPad}cqw`, background: tintBg(accent) }}>
                 {g.posts.map((p, i) => (
                   <div key={i} className="min-w-0 flex" style={{ width: `${geom.slotW}cqw`, flexShrink: 0, gap: `${G.boxGap}cqw` }}>
-                    <a href={p.link} target="_blank" rel="noopener noreferrer" className="relative h-full overflow-hidden rounded-[0.4cqw] bg-[#e2e8f0]" style={{ width: `${geom.imgW}cqw`, flexShrink: 0, pointerEvents: p.link ? 'auto' : 'none' }}>
+                    {/* object-CONTAIN, bukan cover: kotaknya 4:5 sementara post
+                        bisa 1:1 atau 9:16 (reel), dan cover memotong sisi atau
+                        atas-bawahnya — judul di dalam gambar ikut terpotong.
+                        Contain menyisakan ruang kosong di kotak, tapi fotonya utuh. */}
+                    <a href={p.link} target="_blank" rel="noopener noreferrer" className="relative h-full overflow-hidden rounded-[0.4cqw] bg-[#f1f5f9]" style={{ width: `${geom.imgW}cqw`, flexShrink: 0, pointerEvents: p.link ? 'auto' : 'none' }}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={img(p)} alt="" className="absolute inset-0 w-full h-full object-cover" onError={e => { e.currentTarget.style.display = 'none' }} />
+                      <img src={img(p)} alt="" className="absolute inset-0 w-full h-full object-contain" onError={e => { e.currentTarget.style.display = 'none' }} />
                     </a>
                     <div className="min-w-0 flex-1 flex flex-col justify-center rounded-[0.4cqw]" style={{ background: '#fff', border: '1px solid #eef0f2', padding: '0.3cqh 0.25cqw', fontSize: `${metricFs}cqw`, lineHeight: 1.2, whiteSpace: 'nowrap', ...PJ }}>
                       {shown.map(m => (

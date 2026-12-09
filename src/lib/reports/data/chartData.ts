@@ -33,6 +33,9 @@ export interface ChartConfig {
   /** Dimensi 'daymonth' — format tanggal sumbu-X (Post-UAT brief, Daily Chart).
    *  Kosong = 'day' (hanya tanggal, perilaku lama). */
   dateFormat?: DateFormat
+  /** Dimensi 'daymonth' — kerapatan label tanggal sumbu-X.
+   *  Kosong = 'default' (penjarangan ~8 label, perilaku lama). */
+  dateTicks?: DateTicks
   /** 'content_pillars' — pilar yang ditampilkan (nama pilar). Kosong = semua. */
   barPillars?: string[]
 }
@@ -44,7 +47,58 @@ export const DATE_FORMAT_OPTIONS: { id: DateFormat; label: string; sample: strin
   { id: 'day_month', label: 'Day-Month', sample: '05 Sep' },
   { id: 'month_day', label: 'Month-Day', sample: 'Sep 05' },
 ]
+
+/**
+ * Berapa RAPAT label tanggal muncul di sumbu-X — pilihan terpisah dari
+ * DateFormat, yang hanya mengatur TULISAN tiap label.
+ *
+ *   'default'  penjarangan lama: ~8 label, apa pun panjang bulannya (1 6 11 …).
+ *   'daily'    tiap tanggal dapat label: 1 2 3 … 30/31.
+ *   'weekly'   tanggal 1, kelipatan 7, lalu tanggal terakhir: 1 7 14 21 28 30/31.
+ *
+ * Dihitung dari INDEKS titik, bukan dari tulisan labelnya, supaya tetap benar
+ * saat formatnya "05 Sep" atau "Sep 05".
+ */
+export type DateTicks = 'default' | 'daily' | 'weekly'
+export const DATE_TICKS_OPTIONS: { id: DateTicks; label: string; sample: string }[] = [
+  { id: 'default', label: 'Default', sample: '1 6 11 … 31' },
+  { id: 'daily', label: 'Daily', sample: '1 2 3 … 31' },
+  { id: 'weekly', label: 'Weekly', sample: '1 7 14 21 28' },
+]
+
+/**
+ * Indeks mana yang diberi label. `len` = jumlah titik (hari dalam periode).
+ *   default → ~8 label merata, selalu termasuk titik pertama & terakhir
+ *   daily   → semua
+ *   weekly  → titik pertama, tiap tanggal kelipatan 7, dan titik terakhir
+ */
+export function dateTickIndexes(len: number, ticks: DateTicks | undefined): Set<number> {
+  const all = () => new Set(Array.from({ length: len }, (_, i) => i))
+  if (len <= 0) return new Set()
+  if (ticks === 'daily') return all()
+  if (ticks === 'weekly') {
+    const keep = new Set<number>([0, len - 1])
+    // i adalah indeks 0-based, jadi tanggalnya i + 1.
+    for (let i = 0; i < len; i++) if ((i + 1) % 7 === 0) keep.add(i)
+    return keep
+  }
+  if (len <= 8) return all()
+  const step = Math.ceil(len / 7)
+  const keep = new Set<number>([len - 1])
+  for (let i = 0; i < len; i += step) keep.add(i)
+  return keep
+}
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/**
+ * Format yang labelnya terdiri dari dua bagian (tanggal + bulan), jadi di sumbu-X
+ * ditumpuk dua baris supaya sebulan penuh tetap terbaca:
+ *
+ *     01  02  03  …        bukan    01 Nov  02 Nov  03 Nov  …
+ *     Nov Nov Nov                   (mendatar, tidak muat sebulan penuh)
+ */
+export const stacksDateLabel = (fmt: DateFormat | undefined): boolean =>
+  fmt === 'day_month' || fmt === 'month_day'
 
 /** Label hari ('1'…'N') diubah ke format pilihan; bulan dari meta report. */
 export function formatDayLabels(dayLabels: string[], month: number, fmt: DateFormat | undefined): string[] {
