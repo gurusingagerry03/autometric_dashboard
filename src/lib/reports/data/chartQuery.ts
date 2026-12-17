@@ -601,19 +601,15 @@ export async function getReportChartMetrics(
   const bars: Partial<Record<DashPlatform, ChannelBarMetrics>> = {}
   const sentimentByChannel: Partial<Record<DashPlatform, ChannelSentiment>> = {}
   const wordsByChannel: Partial<Record<DashPlatform, ChannelWords>> = {}
-  for (const p of PLATFORMS) {
-    const goldMap = new Map<string, GoldVals>()
-    for (const r of gold.rows) if (r.platform === p) goldMap.set(r.metric_date, r)
-    const postMap = new Map<string, PostVals>()
-    for (const r of posts.rows) if (r.platform === p) postMap.set(r.post_date, r)
-    const pillarMap = new Map<string, PillarAgg>()
-    const pillarPrevMap = new Map<string, PillarAgg>()
-    for (const r of pillars.rows) if (r.platform === p) {
-      const agg: PillarAgg = { posts: Number(r.posts) || 0, eng: Number(r.eng) || 0, erDen: Number(r.er_den) || 0, reach: Number(r.reach) || 0 }
-      if (r.ym === curYm) pillarMap.set(r.content_pillar, agg)
-      else if (r.ym === prevYm) pillarPrevMap.set(r.content_pillar, agg)
-    }
 
+  // One channel's line series, bar categories, sentiment and words from its daily
+  // maps. Run per platform, then once more for "All Channels" over merged maps.
+  const buildChannel = (
+    p: DashPlatform,
+    goldMap: Map<string, GoldVals>, postMap: Map<string, PostVals>,
+    pillarMap: Map<string, PillarAgg>, pillarPrevMap: Map<string, PillarAgg>,
+    sentRows: SentimentRow[], wordRows: WordRow[],
+  ) => {
     const metrics: ChannelChartMetrics = {}
     for (const metric of CHART_METRIC_IDS) {
       const series = buildDimSeries(metric, p, windowDates, monthDates, monthGroups, goldMap, postMap)
@@ -628,17 +624,14 @@ export async function getReportChartMetrics(
     const barCats = buildBars(monthDates, monthGroups, monthLabels, goldMap, postMap, pillarMap, pillarPrevMap, p, customDefs)
     if (Object.keys(barCats).length) bars[p] = barCats
 
-    // Sentiment — 3 daily-count series (present if the platform has any comments in the window).
-    const sentRows = sentiment.rows.filter(r => r.platform === p)
+    // Sentiment — 3 daily-count series (present if the channel has any comments in the window).
+    // Rows are summed per date, so "All Channels" can pass every platform's rows at once.
     if (sentRows.length) {
       const posMap = new Map<string, number>()
       const neuMap = new Map<string, number>()
       const negMap = new Map<string, number>()
-      for (const r of sentRows) {
-        posMap.set(r.d, Number(r.pos) || 0)
-        neuMap.set(r.d, Number(r.neu) || 0)
-        negMap.set(r.d, Number(r.neg) || 0)
-      }
+      const add = (m: Map<string, number>, d: string, v: number | null) => m.set(d, (m.get(d) ?? 0) + (Number(v) || 0))
+      for (const r of sentRows) { add(posMap, r.d, r.pos); add(neuMap, r.d, r.neu); add(negMap, r.d, r.neg) }
       sentimentByChannel[p] = {
         positive: flowDimSeries(posMap, monthDates, monthGroups),
         neutral: flowDimSeries(neuMap, monthDates, monthGroups),
@@ -647,7 +640,6 @@ export async function getReportChartMetrics(
     }
 
     // Word cloud — collapse each word to its dominant sentiment + total frequency.
-    const wordRows = words.rows.filter(r => r.platform === p)
     if (wordRows.length) {
       const agg = new Map<string, { total: number; bySent: Record<SentimentKey, number> }>()
       for (const r of wordRows) {
@@ -668,6 +660,70 @@ export async function getReportChartMetrics(
       // hundreds of tokens); the client still filters this set by sentiment.
       if (list.length) wordsByChannel[p] = list.slice(0, WORDCLOUD_MAX)
     }
+  }
+
+  const goldBy = new Map<DashPlatform, Map<string, GoldVals>>()
+  const postBy = new Map<DashPlatform, Map<string, PostVals>>()
+  const pillarBy = new Map<DashPlatform, [Map<string, PillarAgg>, Map<string, PillarAgg>]>()
+  for (const p of PLATFORMS) {
+    const goldMap = new Map<string, GoldVals>()
+    for (const r of gold.rows) if (r.platform === p) goldMap.set(r.metric_date, r)
+    const postMap = new Map<string, PostVals>()
+    for (const r of posts.rows) if (r.platform === p) postMap.set(r.post_date, r)
+    const pillarMap = new Map<string, PillarAgg>()
+    const pillarPrevMap = new Map<string, PillarAgg>()
+    for (const r of pillars.rows) if (r.platform === p) {
+      const agg: PillarAgg = { posts: Number(r.posts) || 0, eng: Number(r.eng) || 0, erDen: Number(r.er_den) || 0, reach: Number(r.reach) || 0 }
+      if (r.ym === curYm) pillarMap.set(r.content_pillar, agg)
+      else if (r.ym === prevYm) pillarPrevMap.set(r.content_pillar, agg)
+    }
+    goldBy.set(p, goldMap); postBy.set(p, postMap); pillarBy.set(p, [pillarMap, pillarPrevMap])
+    buildChannel(p, goldMap, postMap, pillarMap, pillarPrevMap,
+      sentiment.rows.filter(r => r.platform === p), words.rows.filter(r => r.platform === p))
+  }
+
+  // "All Channels" — the platforms' DAILY rows merged, then pushed through the same
+  // builders. Counts add up per day; followers are carried forward per platform
+  // before adding (a platform with no row that day still has followers), and every
+  // ratio (ER, per-post averages, custom expressions) is recomputed from the merged
+  // base rather than summed — adding two ratios does not give the ratio of the sums.
+  // Facebook's likes are its reactions, folded in here so 'all' reads one field.
+  {
+    const ALL = 'all' as DashPlatform
+    const goldAll = new Map<string, GoldVals>()
+    const carried = new Map<DashPlatform, number>()
+    for (const d of eachDate(dataStart, windowEnd)) {
+      const rows = PLATFORMS.map(p => goldBy.get(p)!.get(d))
+      PLATFORMS.forEach((p, i) => { const f = num(rows[i]?.foll); if (f !== undefined) carried.set(p, f) })
+      const foll = carried.size ? [...carried.values()].reduce((a, b) => a + b, 0) : null
+      if (foll == null && rows.every(r => !r)) continue
+      const sumG = (k: keyof GoldVals) => sumFloatNull(rows.map(r => r?.[k]))
+      goldAll.set(d, { foll, pv: sumG('pv'), pr: sumG('pr'), ng: sumG('ng'), nf: sumG('nf'), vv: sumG('vv') })
+    }
+    const postAll = new Map<string, PostVals>()
+    const postDates = new Set<string>()
+    for (const p of PLATFORMS) for (const d of postBy.get(p)!.keys()) postDates.add(d)
+    for (const d of postDates) {
+      const rows = PLATFORMS.map(p => [p, postBy.get(p)!.get(d)] as const).filter(([, r]) => r)
+      const sumP = (k: keyof PostVals) => sumFloatNull(rows.map(([, r]) => r![k]))
+      const likes = sumFloatNull(rows.map(([p, r]) => (p === 'facebook' ? r!.reactions : r!.likes)))
+      postAll.set(d, {
+        likes, reactions: likes, comments: sumP('comments'), shares: sumP('shares'), eng: sumP('eng'),
+        reach: sumP('reach'), er_sum: sumP('er_sum'), er_cnt: sumP('er_cnt'), posts: sumP('posts'),
+        saves: sumP('saves'), views: sumP('views'), impressions: sumP('impressions'),
+        erv_sum: sumP('erv_sum'), erv_cnt: sumP('erv_cnt'),
+        eng_r: sumP('eng_r'), reach_r: sumP('reach_r'), eng_v: sumP('eng_v'), views_v: sumP('views_v'),
+      })
+    }
+    const mergePillars = (i: 0 | 1) => {
+      const out = new Map<string, PillarAgg>()
+      for (const p of PLATFORMS) for (const [name, a] of pillarBy.get(p)![i]) {
+        const cur = out.get(name) ?? { posts: 0, eng: 0, erDen: 0, reach: 0 }
+        out.set(name, { posts: cur.posts + a.posts, eng: cur.eng + a.eng, erDen: cur.erDen + a.erDen, reach: cur.reach + a.reach })
+      }
+      return out
+    }
+    buildChannel(ALL, goldAll, postAll, mergePillars(0), mergePillars(1), sentiment.rows, words.rows)
   }
 
   // Brand-vs-Competitor bar entities (per platform, current month only). Brand

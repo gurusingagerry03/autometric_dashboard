@@ -38,7 +38,7 @@ function OptionCards<T extends string>(
           const on = value === o.id
           return (
             <button key={o.id} onClick={() => onChange(o.id)} style={PJ}
-              className={`p-2.5 rounded-lg border flex items-center gap-2 text-left transition-all ${on ? 'border-[#2C3079] bg-[#F1F2FB] text-[#2C3079] ring-1 ring-[#2C3079]' : 'border-[#e5e7eb] hover:bg-[#f9fafb] text-[#475569]'}`}>
+              className={`px-2.5 py-2 rounded-lg border flex items-center gap-2 text-left transition-all ${on ? 'border-[#2C3079] bg-[#F1F2FB] text-[#2C3079] ring-1 ring-[#2C3079]' : 'border-[#e5e7eb] hover:bg-[#f9fafb] text-[#475569]'}`}>
               <span className={`w-4 h-4 rounded-full border flex items-center justify-center flex-shrink-0 ${on ? 'border-[#2C3079]' : 'border-[#cbd5e1]'}`}>
                 {on && <span className="w-2 h-2 rounded-full bg-[#2C3079]" />}
               </span>
@@ -97,6 +97,13 @@ export default function ChartSelectionModal({
   const [customMetrics, setCustomMetrics] = useState<CustomMetricDef[]>([])
   const [cmOpen, setCmOpen] = useState(false)
   const loadCustom = () => { listCustomMetrics(orgId).then(setCustomMetrics).catch(() => setCustomMetrics([])) }
+  // Halaman di belakang tidak ikut bergulir saat overlay discroll.
+  useEffect(() => {
+    if (!open) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [open])
   useEffect(() => {
     if (!open) return
     loadCustom()
@@ -194,11 +201,15 @@ export default function ChartSelectionModal({
     : 'Select Metrics'
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={close}>
-      <div className="absolute inset-0 bg-[#0f172a]/50 backdrop-blur-sm" />
-      <div onClick={e => e.stopPropagation()} className="relative w-full max-w-[680px] p-8 rounded-2xl bg-white shadow-[0_24px_60px_rgba(15,23,42,0.30)]">
+    // Satu-satunya scroll ada di overlay: modal tumbuh setinggi isinya dan ikut
+    // bergulir bersama halaman overlay. Tidak ada max-height/overflow di dalam
+    // modal — scroll bersarang memotong daftar metrik (feedback 2026-12-17).
+    <div className="fixed inset-0 z-50 overflow-y-auto overscroll-contain" onClick={close}>
+      <div className="fixed inset-0 bg-[#0f172a]/50 backdrop-blur-sm" />
+      <div className="relative flex min-h-full items-center justify-center p-4 sm:p-8">
+      <div onClick={e => e.stopPropagation()} className="relative w-full max-w-[680px] p-6 rounded-2xl bg-white shadow-[0_24px_60px_rgba(15,23,42,0.30)]">
         {/* Header */}
-        <div className="flex justify-between items-center mb-5">
+        <div className="flex justify-between items-center mb-4">
           <div className="flex items-center gap-3">
             {/* Back mundur sampai langkah 1 (pilihan jenis chart), termasuk saat
                 mengedit chart yang sudah terpasang. Sempat dikunci berhenti di
@@ -325,7 +336,7 @@ export default function ChartSelectionModal({
                 <button onClick={() => setLineMetrics([])} className="text-[10.5px] text-[#2C3079] hover:underline font-semibold">{t('Clear all')}</button>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-2 max-h-[280px] overflow-y-auto">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {LINE_METRICS.filter(m => !monthlyOnly || m.id !== 'sentiments').map(metric => {
                 const isSel = lineMetrics.includes(metric.id)
                 const sentSel = lineMetrics.includes('sentiments')
@@ -340,15 +351,15 @@ export default function ChartSelectionModal({
                     onClick={() => !disabled && toggleLine(metric.id)}
                     disabled={disabled}
                     style={PJ}
-                    className={`p-3 rounded-lg border flex items-center gap-2 text-left transition-all ${
+                    className={`px-3 py-2 rounded-lg border flex items-center gap-2 text-left min-w-0 transition-all ${
                       isSel ? selected : disabled ? 'border-[#e5e7eb] bg-[#f1f3f5] text-[#b6bcc4] cursor-not-allowed opacity-60' : 'border-[#e5e7eb] hover:bg-[#f9fafb] text-[#475569]'
                     }`}
                   >
-                    <span className={`w-5 h-5 rounded border flex items-center justify-center text-[11px] ${isSel ? 'bg-[#2C3079] border-[#2C3079] text-white' : 'border-[#cbd5e1]'}`}>
+                    <span className={`w-4 h-4 flex-shrink-0 rounded border flex items-center justify-center text-[10px] ${isSel ? 'bg-[#2C3079] border-[#2C3079] text-white' : 'border-[#cbd5e1]'}`}>
                       {isSel && '✓'}
                     </span>
-                    <span className={`material-symbols-outlined text-[15px] ${disabled ? 'opacity-30' : 'opacity-60'}`}>{metric.icon}</span>
-                    <span className="text-[12px] font-medium">{metric.label}</span>
+                    <span className={`material-symbols-outlined flex-shrink-0 text-[15px] ${disabled ? 'opacity-30' : 'opacity-60'}`}>{metric.icon}</span>
+                    <span className="text-[12px] font-medium truncate" title={metric.label}>{metric.label}</span>
                   </button>
                 )
               })}
@@ -363,16 +374,16 @@ export default function ChartSelectionModal({
                     <span className="material-symbols-outlined text-[14px]">tune</span>Manage
                   </button>
                 </div>
-                <div className="grid grid-cols-2 gap-2 max-h-[160px] overflow-y-auto">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {customMetrics.map(cm => {
                     const isSel = lineMetrics.includes(cm.id)
                     const sentSel = lineMetrics.includes('sentiments')
                     const disabled = !isSel && (lineMetrics.length >= MAX_LINE_METRICS || sentSel)
                     return (
                       <button key={cm.id} onClick={() => !disabled && toggleLine(cm.id)} disabled={disabled} style={PJ}
-                        className={`p-3 rounded-lg border flex items-center gap-2 text-left transition-all ${isSel ? selected : disabled ? 'border-[#e5e7eb] bg-[#f1f3f5] text-[#b6bcc4] cursor-not-allowed opacity-60' : 'border-[#e5e7eb] hover:bg-[#f9fafb] text-[#475569]'}`}>
-                        <span className={`w-5 h-5 rounded border flex items-center justify-center text-[11px] ${isSel ? 'bg-[#2C3079] border-[#2C3079] text-white' : 'border-[#cbd5e1]'}`}>{isSel && '✓'}</span>
-                        <span className={`material-symbols-outlined text-[15px] ${disabled ? 'opacity-30' : 'opacity-60'}`}>calculate</span>
+                        className={`px-3 py-2 rounded-lg border flex items-center gap-2 text-left min-w-0 transition-all ${isSel ? selected : disabled ? 'border-[#e5e7eb] bg-[#f1f3f5] text-[#b6bcc4] cursor-not-allowed opacity-60' : 'border-[#e5e7eb] hover:bg-[#f9fafb] text-[#475569]'}`}>
+                        <span className={`w-4 h-4 flex-shrink-0 rounded border flex items-center justify-center text-[10px] ${isSel ? 'bg-[#2C3079] border-[#2C3079] text-white' : 'border-[#cbd5e1]'}`}>{isSel && '✓'}</span>
+                        <span className={`material-symbols-outlined flex-shrink-0 text-[15px] ${disabled ? 'opacity-30' : 'opacity-60'}`}>calculate</span>
                         <span className="text-[12px] font-medium truncate" title={cm.name}>{cm.name}</span>
                       </button>
                     )
@@ -407,16 +418,16 @@ export default function ChartSelectionModal({
               <span style={PJ} className="text-[11px] font-bold uppercase tracking-wider text-[#94a3b8]">{t('Metrics')}</span>
               <button onClick={() => setBarMetrics([])} disabled={barMetrics.length === 0} className="text-[10.5px] text-[#2C3079] hover:underline font-semibold disabled:opacity-40 disabled:no-underline">{t('Clear all')}</button>
             </div>
-            <div className="grid grid-cols-2 gap-2 max-h-[280px] overflow-y-auto">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {BAR_CATEGORIES.find(c => c.id === barCategory)?.metrics.map(metric => {
                 const isSel = barMetrics.includes(metric.id)
                 return (
                   <button key={metric.id} onClick={() => toggleBar(metric.id)} style={PJ}
-                    className={`p-3 rounded-lg border flex items-center gap-2 text-left transition-all ${isSel ? selected : 'border-[#e5e7eb] hover:bg-[#f9fafb] text-[#475569]'}`}>
-                    <span className={`w-5 h-5 flex-shrink-0 rounded border flex items-center justify-center text-[11px] ${isSel ? 'bg-[#2C3079] border-[#2C3079] text-white' : 'border-[#cbd5e1]'}`}>
+                    className={`px-3 py-2 rounded-lg border flex items-center gap-2 text-left min-w-0 transition-all ${isSel ? selected : 'border-[#e5e7eb] hover:bg-[#f9fafb] text-[#475569]'}`}>
+                    <span className={`w-4 h-4 flex-shrink-0 rounded border flex items-center justify-center text-[10px] ${isSel ? 'bg-[#2C3079] border-[#2C3079] text-white' : 'border-[#cbd5e1]'}`}>
                       {isSel && '✓'}
                     </span>
-                    <span className="text-[12px] font-medium">{metric.label}</span>
+                    <span className="text-[12px] font-medium truncate" title={metric.label}>{metric.label}</span>
                   </button>
                 )
               })}
@@ -451,14 +462,14 @@ export default function ChartSelectionModal({
                       <span className="material-symbols-outlined text-[14px]">tune</span>Manage
                     </button>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 max-h-[140px] overflow-y-auto">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {customMetrics.map(cm => {
                       const isSel = barMetrics.includes(cm.id)
                       return (
                         <button key={cm.id} onClick={() => toggleBar(cm.id)} style={PJ}
-                          className={`p-3 rounded-lg border flex items-center gap-2 text-left transition-all ${isSel ? selected : 'border-[#e5e7eb] hover:bg-[#f9fafb] text-[#475569]'}`}>
-                          <span className={`w-5 h-5 rounded border flex items-center justify-center text-[11px] ${isSel ? 'bg-[#2C3079] border-[#2C3079] text-white' : 'border-[#cbd5e1]'}`}>{isSel && '✓'}</span>
-                          <span className="material-symbols-outlined text-[15px] opacity-60">calculate</span>
+                          className={`px-3 py-2 rounded-lg border flex items-center gap-2 text-left min-w-0 transition-all ${isSel ? selected : 'border-[#e5e7eb] hover:bg-[#f9fafb] text-[#475569]'}`}>
+                          <span className={`w-4 h-4 flex-shrink-0 rounded border flex items-center justify-center text-[10px] ${isSel ? 'bg-[#2C3079] border-[#2C3079] text-white' : 'border-[#cbd5e1]'}`}>{isSel && '✓'}</span>
+                          <span className="material-symbols-outlined flex-shrink-0 text-[15px] opacity-60">calculate</span>
                           <span className="text-[12px] font-medium truncate" title={cm.name}>{cm.name}</span>
                         </button>
                       )
@@ -487,7 +498,7 @@ export default function ChartSelectionModal({
                 {availableCompetitors.length === 0 ? (
                   <p className="text-[11px] text-[#94a3b8]">{t('No competitor has data for this channel/period yet.')}</p>
                 ) : (
-                  <div className="grid grid-cols-2 gap-2 max-h-[140px] overflow-y-auto">
+                  <div className="grid grid-cols-2 gap-2">
                     {availableCompetitors.map(c => {
                       const on = competitorIds.includes(c.id)
                       return (
@@ -513,7 +524,7 @@ export default function ChartSelectionModal({
                     <button onClick={() => setPillars([])} className="text-[10.5px] text-[#2C3079] hover:underline font-semibold">{t('Select all')}</button>
                   )}
                 </div>
-                <div className="grid grid-cols-2 gap-2 max-h-[140px] overflow-y-auto">
+                <div className="grid grid-cols-2 gap-2">
                   {availablePillars.map(p => {
                     const on = pillarOn(p)
                     return (
@@ -536,6 +547,7 @@ export default function ChartSelectionModal({
             </button>
           </div>
         )}
+      </div>
       </div>
 
       <CustomMetricModal
